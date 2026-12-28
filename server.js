@@ -564,31 +564,35 @@ const routes = {
     let balanceStale = false;
     try {
       card = await vibed.getCard(student.cardId);
-      if (card.last4) student.last4 = card.last4;
-      if (card.status === 'failed' && student.cardStatus !== 'failed') {
-        domain.failCard(student); // refunded: release reserved limit room
-      } else if (card.activation_pending) {
-        // Standard card still switching on (no webhook will say so).
-        student.activationPending = true;
-        if (student.cardStatus === 'active') setCardState(student, 'switching_on');
-        if (domain.committedUsd(student).loaded > 0) ensureActivationPoller(student);
-      } else if (student.cardStatus === 'switching_on') {
-        student.activationPending = false;
-        student.activationDeadlineAt = null;
-        setCardState(student, card.frozen ? 'frozen' : 'active');
-        if (!student.receipts.some((r) => /switched on/.test(r.label || ''))) {
-          student.receipts.unshift({
-            id: `local-${crypto.randomUUID()}`, at: new Date().toISOString(), kind: 'card_issued',
-            label: 'Virtual card switched on and ready to pay', amountUsd: 0, status: 'active',
-          });
+      await withLock(`student:${student.id}`, async () => {
+        const s = store.getStudent(student.id);
+        if (!s) return;
+        if (card.last4) s.last4 = card.last4;
+        if (card.status === 'failed' && s.cardStatus !== 'failed') {
+          domain.failCard(s); // refunded: release reserved limit room
+        } else if (card.activation_pending) {
+          // Standard card still switching on (no webhook will say so).
+          s.activationPending = true;
+          if (s.cardStatus === 'active') setCardState(s, 'switching_on');
+          if (domain.committedUsd(s).loaded > 0) ensureActivationPoller(s);
+        } else if (s.cardStatus === 'switching_on') {
+          s.activationPending = false;
+          s.activationDeadlineAt = null;
+          setCardState(s, card.frozen ? 'frozen' : 'active');
+          if (!s.receipts.some((r) => /switched on/.test(r.label || ''))) {
+            s.receipts.unshift({
+              id: `local-${crypto.randomUUID()}`, at: new Date().toISOString(), kind: 'card_issued',
+              label: 'Virtual card switched on and ready to pay', amountUsd: 0, status: 'active',
+            });
+          }
+          addTrace(s, 'activation', 'Card state: switching_on -> active',
+            'Polling saw activation_pending clear; no webhook exists for switch-on.');
+        } else if (typeof card.frozen === 'boolean' && !s.frozenByLimit && s.cardStatus !== 'failed') {
+          setCardState(s, card.frozen ? 'frozen' : 'active');
         }
-        addTrace(student, 'activation', 'Card state: switching_on -> active',
-          'Polling saw activation_pending clear; no webhook exists for switch-on.');
-      } else if (typeof card.frozen === 'boolean' && !student.frozenByLimit && student.cardStatus !== 'failed') {
-        setCardState(student, card.frozen ? 'frozen' : 'active');
-      }
-      domain.syncLoadedCache(student);
-      store.putStudent(student);
+        domain.syncLoadedCache(s);
+        store.putStudent(s);
+      });
     } catch (err) {
       balanceStale = true; // show local record, say so, and log it
       log('error', 'vibed_get_card_failed', { studentId: student.id, error: String(err.message).slice(0, 200) });
@@ -600,8 +604,9 @@ const routes = {
       balanceStale = true;
       log('error', 'vibed_get_transactions_failed', { studentId: student.id, error: String(err.message).slice(0, 200) });
     }
+    const latest = store.getStudent(student.id) || student;
     sendJson(res, 200, {
-      student: publicStudent(student, role),
+      student: publicStudent(latest, role),
       balanceUsd: card ? (card.balance_usd ?? null) : null,
       balanceStale,
       cardStatus: card ? card.status : 'unknown',
