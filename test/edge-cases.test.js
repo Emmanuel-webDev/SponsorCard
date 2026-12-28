@@ -385,3 +385,41 @@ test('sandbox test webhooks rejected in live, accepted in sandbox config', async
     { 'x-vibed-test': '1' },
   )).status, 200);
 });
+
+test('two identical-amount top-ups: one completed + one failed settles accurately once each', async (t) => {
+  const secret = 'edge-webhook-secret';
+  const { child, base } = await startServer({ VIBED_WEBHOOK_SECRET: secret });
+  t.after(() => child.kill());
+  const send = webhookSender(base, secret);
+  const s = await createStudent(base, { limitUsd: 100, initialTopupUsd: 0 });
+
+  assert.equal((await call(base, 'POST', `/api/students/${s.id}/topup`, {
+    token: s.sponsorToken, idem: key(), body: { amountUsd: 20 },
+  })).status, 200);
+  assert.equal((await call(base, 'POST', `/api/students/${s.id}/topup`, {
+    token: s.sponsorToken, idem: key(), body: { amountUsd: 20 },
+  })).status, 200);
+
+  // Vibed topup.* webhooks carry card_id + amount_usd (no upstream topup id).
+  // One succeeds, one fails -> net loaded must be $20, room $80.
+  assert.equal((await send({
+    id: `evt_${key()}`, type: 'topup.completed', livemode: false,
+    data: { card_id: s.student.cardId, client_ref: s.id, amount_usd: 20 },
+  })).status, 200);
+  assert.equal((await send({
+    id: `evt_${key()}`, type: 'topup.failed', livemode: false,
+    data: { card_id: s.student.cardId, client_ref: s.id, amount_usd: 20 },
+  })).status, 200);
+  // Extra topup.failed for same amount must be ignored once both are settled.
+  assert.equal((await send({
+    id: `evt_${key()}`, type: 'topup.failed', livemode: false,
+    data: { card_id: s.student.cardId, client_ref: s.id, amount_usd: 20 },
+  })).status, 200);
+
+  const view = await call(base, 'GET', `/api/students/${s.id}`, { token: s.sponsorToken });
+  assert.equal(view.data.student.totalLoadedUsd, 20);
+  assert.equal(view.data.student.roomUsd, 80);
+  const topups = view.data.student.receipts.filter((r) => r.kind === 'topup');
+  assert.equal(topups.filter((r) => r.status === 'completed').length, 1);
+  assert.equal(topups.filter((r) => r.status === 'failed').length, 1);
+});

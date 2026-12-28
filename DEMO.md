@@ -60,7 +60,7 @@ works." Use these lines over the walkthrough, in order:
    expired roll back the reservation; standard cards poll through
    activation_pending because there is no switch-on webhook;
    top-up 202 processing stays pending until topup.completed;
-   forged webhooks are rejected. 69 of 69 tests pass."
+   forged webhooks are rejected. 70 of 70 tests pass."
 9. "Known limitation, stated plainly: Nigerian cardholder use is
    unconfirmed with Vibed, so we promise online dollar payments
    only. Storage is a JSON file for the hackathon; Postgres and

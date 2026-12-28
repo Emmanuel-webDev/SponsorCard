@@ -98,9 +98,9 @@ requires searching the repo.
 Test evidence, run 28 Dec 2026 (`npm test`, Node built-in runner):
 
 ```
-tests 69, pass 69, fail 0
+tests 70, pass 70, fail 0
 test/demo-seed.test.js     3 tests   test/limits.test.js      6 tests
-test/edge-cases.test.js   12 tests   test/payments.test.js    6 tests
+test/edge-cases.test.js   13 tests   test/payments.test.js    6 tests
 test/hci.test.js           7 tests   test/security.test.js   11 tests
 test/layers.test.js        9 tests   test/trace.test.js       2 tests
 test/vibed-details.test.js 7 tests   test/webhook.test.js     6 tests
@@ -129,7 +129,7 @@ bullet is checkable in this repo or on the live link.
 
 ### Product quality
 
-- 69/69 automated tests pass (`npm test`); money paths covered:
+- 70/70 automated tests pass (`npm test`); money paths covered:
   limit race, idempotent retry, webhook forgery, underpaid rollback,
   activation timeout, freeze decline. See Code Map for test files.
 - Every view has loading, empty, error-with-retry and populated states;
@@ -407,6 +407,13 @@ Known limitations, scoped out for v1 on purpose:
 - A purchase already in flight at a merchant cannot be pre-blocked;
   freeze applies to new payments, and Vibed declines what the balance
   cannot cover.
+- `POST /cards/{id}/topup` and `topup.completed`/`topup.failed` webhooks
+  identify the card and amount (`card_id`, `amount_usd`) without an
+  upstream top-up ID, so webhook settlement matches the first unsettled
+  top-up receipt of that amount. Net loaded totals stay exact when two
+  identical-amount top-ups are in flight (covered by tests), though
+  individual receipt row timestamps may swap if one succeeds and one
+  fails.
 
 ## Run it
 
