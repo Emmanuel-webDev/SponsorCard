@@ -92,3 +92,29 @@ test('demo seed route does not exist in sandbox mode', async (t) => {
   assert.equal(health.data.mode, 'sandbox');
   assert.equal(health.data.students, 0); // nothing created, no Vibed call made
 });
+
+test('demo restart: persisted demo students rehydrate mock cards without ID collision', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sponsorcard-restart-'));
+  const dataFile = path.join(dir, 'db.json');
+
+  const first = await startServer({ SPONSORCARD_DATA_FILE: dataFile });
+  const seed = await call(first.base, 'POST', '/api/demo/seed', { body: {} });
+  assert.equal(seed.status, 201);
+  const sponsorToken = new URL(seed.data.sponsorLink, first.base).searchParams.get('token');
+  const firstId = seed.data.student.id;
+  const firstCardId = seed.data.student.cardId;
+  first.child.kill();
+  await new Promise((r) => setTimeout(r, 200));
+
+  const second = await startServer({ SPONSORCARD_DATA_FILE: dataFile });
+  t.after(() => second.child.kill());
+  const view = await call(second.base, 'GET', `/api/students/${firstId}`, { token: sponsorToken });
+  assert.equal(view.status, 200);
+  assert.equal(view.data.balanceStale, false);
+  assert.equal(view.data.balanceUsd, 55);
+
+  // Creating another demo card after restart must not collide with existing cardId.
+  const next = await call(second.base, 'POST', '/api/demo/seed', { body: {} });
+  assert.equal(next.status, 201);
+  assert.notEqual(next.data.student.cardId, firstCardId);
+});

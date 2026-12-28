@@ -64,6 +64,9 @@ for (const s of store.allStudents()) {
   if (drift !== 0) { changed = true; log('error', 'loaded_total_drift_repaired', { studentId: s.id, drift }); }
   if (changed) store.putStudent(s);
 }
+if (MODE === 'demo' && typeof vibed.hydrate === 'function') {
+  vibed.hydrate(store.allStudents());
+}
 
 const MAX_BODY = 64 * 1024;
 const num = (name, fallback) => {
