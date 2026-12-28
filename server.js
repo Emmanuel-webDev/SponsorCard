@@ -141,7 +141,11 @@ const locks = new Map();
 function withLock(key, fn) {
   const prev = locks.get(key) || Promise.resolve();
   const run = prev.then(fn, fn);
-  locks.set(key, run.catch(() => {}));
+  const settled = run.catch(() => {});
+  locks.set(key, settled);
+  settled.finally(() => {
+    if (locks.get(key) === settled) locks.delete(key);
+  });
   return run;
 }
 
