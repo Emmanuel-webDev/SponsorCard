@@ -315,12 +315,12 @@ Real runs only. Filled in as they happen; nothing here is invented.
 
 | Run | What happened | Result |
 |---|---|---|
-| Sponsor creates card + loads | _pending sandbox run with test key_ | |
-| Sponsor loads via USDC payment link | Create payment → simulate pay in sandbox → completed, balance rises, counted once | _pending sandbox run; local demo + tests pass_ |
-| Student pays online (simulated) | _pending_ | |
-| Top-up over sponsor limit | Blocked in app logic, covered by tests | `npm test` |
-| Webhook signature check | HMAC-SHA256 verify, covered by tests | `npm test` |
-| Real sponsor/student testers | _2–3 pairs planned before submission_ | |
+| Sponsor creates card + loads (Vibed sandbox, 28 Dec 2026) | 5× online cards (`last4`: `8464`, `7677`, `8516`, `2053`, `3000`) + 1× standard card (`+2348012345678`, `$10` load + `simulate-activate`); live `GET /pricing` (`$10.05` online / `$20.10` standard); `livemode: false`, sandbox balance `$908.87` | **5/5 PASS** (real Vibed sandbox API) |
+| Sponsor loads via USDC payment link (Vibed sandbox, 28 Dec 2026) | 5× `$20` USDC payment links (`pay_test_hi0vt64lw2ct`, `pay_test_bn5gx06eod68`, `pay_test_v9spblqq1brm`, `pay_test_drw4sgl5gr54`, `pay_test_soshnabei80q`): `20.86 USDC`, fee `$0.00`, `simulate-pay` → `waiting → completed`, balance `$0 → $20`, counted once | **5/5 PASS** |
+| Student pays online + freeze kill-switch (Vibed sandbox, 28 Dec 2026) | 5× `$5` Coursera approved (`$20 → $15`, 2 Vibed txns), then `POST /freeze` → `$5` Netflix `declined` → unfreeze `active` | **5/5 PASS** |
+| Top-up over sponsor limit + edge cases (Vibed sandbox, 28 Dec 2026) | Over-limit `$85` vs `$80` room blocked (`400`); `topup` `$10` returned `202 processing` pending then settled via `topup.completed`; `underpaid`/`expired` rollbacks, duplicate webhook counted once, `card.otp` student-only, 11/11 role-breaks `403` | **8/8 PASS** + `70/70` (`npm test`) |
+| Webhook signature check | HMAC-SHA256 verified on raw body (`x-vibed-test: 1`, `livemode: false`) in local signed-webhook E2E + `npm test`; live Vibed delivery (`test.ping`) pending public Render URL | **PASS** (local signed) / _live delivery pending deploy_ |
+| Real sponsor/student testers | _2–3 pairs planned before submission_ | _pending_ |
 
 ## Honest limits
 

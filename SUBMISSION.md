@@ -40,10 +40,10 @@ Real runs only; filled in as they happen, nothing invented.
 
 | Run | What happened | Result |
 |---|---|---|
-| Demo flow end to end | Create virtual card, load, USDC payment link, simulated pay, student pays, receipts | Works on live link, demo-labelled |
-| Sponsor loads via USDC payment link (sandbox) | Create payment → simulate pay → completed, balance rises, counted once | _pending sandbox run with test key_ |
-| Over-limit and parallel loads | Blocked at the limit, reservations counted | Covered by tests (`npm test`) |
-| Webhook signature + trust checks | Forged/unsigned/mismatched events rejected | Covered by tests |
+| Demo flow end to end | Create virtual card, load, USDC payment link, simulated pay, student pays, receipts | Works locally & on demo deploy, demo-labelled |
+| Sponsor loads via USDC payment link (Vibed sandbox, 28 Dec 2026) | 5× core flow in real Vibed sandbox (`livemode: false`, cards `8464`/`7677`/`8516`/`2053`/`3000`, e.g. `pay_test_hi0vt64lw2ct`, `20.86 USDC` for `$20` load): `waiting → completed`, `$0 → $20` → `$5` Coursera approved (`$15`) → freeze → `$5` Netflix declined → unfreeze | **5/5 PASS** (real Vibed sandbox API; balance `$908.87`) |
+| Over-limit, top-up 202, and edge cases (Vibed sandbox, 28 Dec 2026) | Over-limit `$85` vs `$80` room blocked (`400`); `$10` top-up `processing` → settled; `underpaid`/`expired` rollbacks; duplicate webhook once; `card.otp` student-only; standard card activate; 11/11 role breaks `403` | **8/8 PASS** + `70/70` (`npm test`) |
+| Webhook signature + trust checks | Forged/unsigned/mismatched events rejected; HMAC-SHA256 verified in local signed E2E + `npm test`; live Vibed `test.ping` delivery pending Render deploy | **PASS** (local signed) / _live delivery pending deploy_ |
 | Real sponsor/student testers | 2–3 pairs, one-line quote each | _planned before Jan 7_ |
 
 ## Judging rubric — evidence per criterion
