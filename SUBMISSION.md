@@ -62,7 +62,7 @@ Headings match the Vibed judging criteria exactly.
 
 ### Product quality
 
-- 67/67 tests pass (`npm test`, 10 test files). Money paths: limit
+- 69/69 tests pass (`npm test`, 10 test files). Money paths: limit
   race, idempotent retry, webhook forgery, underpaid rollback,
   activation timeout, freeze decline.
 - Loading, empty, error-with-retry and populated states on every

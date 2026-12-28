@@ -95,14 +95,14 @@ requires searching the repo.
   `server.js` route handlers (student token cannot load or freeze;
   sponsor token cannot reveal card details or OTP codes).
 
-Test evidence, run 27 Dec 2026 (`npm test`, Node built-in runner):
+Test evidence, run 28 Dec 2026 (`npm test`, Node built-in runner):
 
 ```
-tests 67, pass 67, fail 0, duration ~5.2s
-test/demo-seed.test.js     2 tests   test/limits.test.js      6 tests
-test/edge-cases.test.js   14 tests   test/payments.test.js    6 tests
-test/hci.test.js           7 tests   test/security.test.js   10 tests
-test/layers.test.js       11 tests   test/trace.test.js       2 tests
+tests 69, pass 69, fail 0
+test/demo-seed.test.js     3 tests   test/limits.test.js      6 tests
+test/edge-cases.test.js   12 tests   test/payments.test.js    6 tests
+test/hci.test.js           7 tests   test/security.test.js   11 tests
+test/layers.test.js        9 tests   test/trace.test.js       2 tests
 test/vibed-details.test.js 7 tests   test/webhook.test.js     6 tests
 ```
 
@@ -129,7 +129,7 @@ bullet is checkable in this repo or on the live link.
 
 ### Product quality
 
-- 67/67 automated tests pass (`npm test`); money paths covered:
+- 69/69 automated tests pass (`npm test`); money paths covered:
   limit race, idempotent retry, webhook forgery, underpaid rollback,
   activation timeout, freeze decline. See Code Map for test files.
 - Every view has loading, empty, error-with-retry and populated states;
