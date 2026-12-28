@@ -256,6 +256,7 @@ function renderCard(data) {
   walletBtn.hidden = role !== 'student' || s.cardType !== 'standard';
   walletBtn.disabled = switchingOn;
   walletBtn.textContent = switchingOn ? 'Activating card (~2 min)…' : 'Add to phone wallet';
+  $('walletNote').hidden = walletBtn.hidden;
   $('showCardBtn').disabled = switchingOn;
   $('showCardBtn').textContent = switchingOn ? 'Activating card (~2 min)…' : 'Show virtual card';
   $('simulateBox').hidden = mode === 'live' || role !== 'sponsor';
@@ -296,6 +297,7 @@ async function loadCard({ background = false } = {}) {
   } catch (err) {
     if (serverState.student) {
       $('updatedLine').textContent = 'No connection right now, showing the last update. This page keeps checking by itself.';
+      $('retryBtn').hidden = false;
     } else {
       $('skeleton').hidden = true;
       $('loadingLine').hidden = true;
@@ -613,10 +615,10 @@ for (const btn of $('createStepper').querySelectorAll('[data-goto-step]')) {
 
 function storeSessionLinks(data) {
   const inline = $('studentLinkInline');
-  inline.href = safeHref(data.studentLink, ['self']) || '#';
-  inline.textContent = location.origin + data.studentLink;
+  const fullStudentUrl = location.origin + data.studentLink;
+  inline.textContent = `${location.origin}/?student=${data.student.id}&token=••••••`;
   $('studentLinkBox').hidden = false;
-  $('copyStudentLinkInline').onclick = () => copyText(location.origin + data.studentLink, $('copyStudentNote'));
+  $('copyStudentLinkInline').onclick = () => copyText(fullStudentUrl, $('copyStudentNote'));
   uiState.links = {
     sponsorToken: new URL(data.sponsorLink, location.origin).searchParams.get('token'),
     studentToken: new URL(data.studentLink, location.origin).searchParams.get('token'),

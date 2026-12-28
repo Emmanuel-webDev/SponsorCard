@@ -929,6 +929,10 @@ input[aria-invalid="true"] { border-color: var(--color-danger-border); }
   color: var(--color-ink);
   margin-block: var(--space-5);
 }
+.calloutBlock h2 {
+  font-size: var(--text-title);
+  margin-bottom: var(--space-3);
+}
 .calloutBlock a {
   color: var(--color-accent);
   word-break: break-all;

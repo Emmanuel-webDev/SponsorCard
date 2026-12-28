@@ -317,25 +317,6 @@
         <h1 id="greeting" class="pageTitle"></h1>
         <p id="roleLine" class="pageSub"></p>
 
-        <div id="splitBox" class="calloutBlock" hidden>
-          <h2>Judge split view</h2>
-          <p class="fieldHelp">Demo session only. Sponsor sets the limit and loads by USDC, student spends, sponsor sees receipts and can pause the card. Use Demo Controls below to stage each step.</p>
-          <div class="splitGrid">
-            <div class="splitCol">
-              <strong>Sponsor view</strong>
-              <div id="splitSponsor" class="splitText"></div>
-            </div>
-            <div class="splitCol">
-              <strong>Student view</strong>
-              <div id="splitStudent" class="splitText"></div>
-            </div>
-          </div>
-          <div class="btnRow">
-            <button id="viewSponsorBtn" class="btnSecondary" type="button">Sponsor view</button>
-            <button id="viewStudentBtn" class="btnSecondary" type="button">Student view</button>
-          </div>
-        </div>
-
         <div class="accountHeader">
           <div class="balanceBlock">
             <div class="balanceMeta">
@@ -376,9 +357,11 @@
         <!-- Sponsor: one main action -->
         <div id="sponsorTools" hidden>
           <div id="studentLinkBox" class="calloutBlock" hidden>
-            <p><strong>Send this link to the student</strong> to open their screen.</p>
-            <p><a id="studentLinkInline" href="#"></a></p>
-            <button id="copyStudentLinkInline" class="btnSecondary" type="button">Copy student link</button>
+            <p><strong>Student private link</strong> (copy and send to the student).</p>
+            <p class="addressRow">
+              <code id="studentLinkInline"></code>
+              <button id="copyStudentLinkInline" class="btnSecondary btnSmall" type="button">Copy student link</button>
+            </p>
             <p id="copyStudentNote" class="helperSlot" aria-live="polite"></p>
           </div>
 
@@ -400,7 +383,7 @@
           </form>
 
           <div id="paymentBox" class="calloutBlock" hidden>
-            <h3>Your payment</h3>
+            <h2>Your payment</h2>
             <ol id="paymentSteps" class="paySteps">
               <li data-step="0">Waiting</li>
               <li data-step="1">Paid</li>
@@ -480,6 +463,25 @@
             <button id="refreshCodesBtn" class="btnSecondary" type="button">Refresh codes</button>
           </div>
         </div>
+
+        <details id="splitBox" class="more" hidden>
+          <summary>Judge split view</summary>
+          <p class="fieldHelp">Demo session only. Sponsor sets the limit and adds money, student spends, sponsor sees receipts and can pause the card. Use Demo Controls below to stage each step.</p>
+          <div class="splitGrid">
+            <div class="splitCol">
+              <strong>Sponsor view</strong>
+              <div id="splitSponsor" class="splitText"></div>
+            </div>
+            <div class="splitCol">
+              <strong>Student view</strong>
+              <div id="splitStudent" class="splitText"></div>
+            </div>
+          </div>
+          <div class="btnRow">
+            <button id="viewSponsorBtn" class="btnSecondary" type="button">Sponsor view</button>
+            <button id="viewStudentBtn" class="btnSecondary" type="button">Student view</button>
+          </div>
+        </details>
 
         <details id="simulateBox" class="more" hidden>
           <summary>Demo Controls (test only, hidden in live)</summary>
