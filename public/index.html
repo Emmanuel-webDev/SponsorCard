@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SponsorCard — sponsor loads, student spends, sponsor sees every receipt</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand">SponsorCard</div>
+  <div id="modeBadge" class="badge">checking…</div>
+</header>
+
+<main>
+  <!-- Landing / create: only when no private link is open -->
+  <div id="landing">
+    <section class="hero">
+      <h1>Sponsor abroad loads dollars.<br>Nigerian student spends them.<br>Sponsor sees every receipt.</h1>
+      <p class="sub">For courses, exams and school tools that only take dollar cards.
+      The student gets a virtual card and never touches crypto. The sponsor sets the limit and watches every payment land.</p>
+      <p class="sub"><strong>The Vibed-only edge:</strong> the sponsor loads the card by sending
+      USDC on Solana to a one-time Vibed payment link. No bank transfer, no prepaid
+      balance to fund first. Vibed loads the card automatically when the USDC lands.</p>
+    </section>
+
+    <section class="panel" id="demoPanel">
+      <h2>Judges: see it in 10 seconds</h2>
+      <p class="sub">One click opens a ready-made demo: $100 sponsor limit, $70 already loaded
+      ($20 of it by USDC on Solana), a $15 course already paid, receipts waiting.
+      Demo data only, no real money, no sign-up.</p>
+      <button id="demoSeedBtn" class="primary" type="button">Open the ready-made demo</button>
+      <p id="demoSeedNote" class="hint" aria-live="polite"></p>
+      <p id="demoSeedError" class="error" role="alert"></p>
+    </section>
+
+    <section class="panel">
+      <h2>Sponsor: set up a student virtual card</h2>
+      <form id="createForm">
+        <label>Your name (sponsor)<input name="sponsorName" required maxlength="80" autocomplete="name" placeholder="Aunty in Houston"></label>
+        <label>Student name<input name="studentName" required maxlength="80" placeholder="Chiamaka, UNILAG"></label>
+        <label>Student email (optional)<input name="studentEmail" type="email" maxlength="254" autocomplete="email" placeholder="student@example.com"></label>
+        <label>Virtual card type
+          <select name="cardType">
+            <option value="online" selected>Online virtual card (default) — ready at once, no phone, pay online</option>
+            <option value="standard">Standard virtual card — student phone needed, Apple/Google Pay ready, first load $10+, switches on in a few minutes</option>
+          </select></label>
+        <label>Student mobile with country code (standard card only)<input name="studentPhone" type="tel" autocomplete="tel" placeholder="+2348012345678"></label>
+        <label>Your limit — the most you will add in total ($)
+          <input name="limitUsd" type="number" inputmode="decimal" min="5" max="10000" step="0.01" value="100" required></label>
+        <label>Add now ($, optional)
+          <input name="initialTopupUsd" type="number" inputmode="decimal" min="0" max="10000" step="0.01" value="50"></label>
+        <label>Invite code (only if you were given one)<input name="inviteCode" type="password" autocomplete="off" placeholder="Leave empty in demo"></label>
+        <button id="createBtn" class="primary" type="submit">Create student virtual card</button>
+        <p class="hint" id="pricingLine">Loading live Vibed prices…</p>
+        <p class="hint">Online is the default: it pays online at once with no phone.
+        Standard adds Apple Pay / Google Pay, but Nigerian wallet use is not confirmed yet,
+        so we do not promise tap-to-pay in Nigeria. Builder fee 0–3% is set in the Vibed
+        dashboard and added by Vibed on sponsor USDC payments.</p>
+        <p id="createError" class="error" role="alert"></p>
+      </form>
+      <div id="links" class="links" hidden>
+        <p><strong>Your private sponsor link</strong> — keep this for yourself.</p>
+        <p><a id="sponsorLink" href="#"></a></p>
+        <button id="copySponsorLink" class="secondary" type="button">Copy my sponsor link</button>
+        <p><strong>Student link</strong> — send this one to the student.</p>
+        <p><a id="studentLink" href="#"></a></p>
+        <button id="copyStudentLink" class="secondary" type="button">Copy student link</button>
+        <p id="copyNote" class="hint" aria-live="polite"></p>
+      </div>
+    </section>
+  </div>
+
+  <!-- One private screen per person -->
+  <section id="cardPanel" class="panel" hidden>
+    <p id="loadingLine" class="hint" aria-live="polite">Opening your virtual card…</p>
+    <div id="skeleton" class="skeleton" aria-hidden="true" hidden>
+      <div class="sk skTitle"></div><div class="sk skBalance"></div>
+      <div class="sk skCard"></div><div class="sk skBtn"></div>
+      <div class="sk skLine"></div><div class="sk skLine short"></div>
+    </div>
+    <div id="loadError" class="loadError" hidden>
+      <h2>We could not open this virtual card</h2>
+      <p id="loadErrorText" class="error" role="alert"></p>
+      <button id="loadRetryBtn" class="primary" type="button">Try again</button>
+      <p class="hint">If it keeps failing, check you opened the exact private link you were sent.</p>
+    </div>
+    <div id="cardBody" hidden>
+      <h2 id="greeting"></h2>
+      <p id="roleLine" class="sub"></p>
+
+      <div id="splitBox" class="paymentBox" hidden>
+        <h3>Judge split view — both sides, one screen</h3>
+        <p class="hint">Demo session only. Sponsor sets the cap and funds by USDC → student card loads →
+        student buys → sponsor sees the receipt → sponsor pauses → next payment declines.
+        Use Demo Controls below to stage each beat.</p>
+        <div class="splitGrid">
+          <div class="splitCol"><strong>Sponsor view</strong><div id="splitSponsor" class="hint">—</div></div>
+          <div class="splitCol"><strong>Student view</strong><div id="splitStudent" class="hint">—</div></div>
+        </div>
+        <button id="viewSponsorBtn" class="secondary" type="button">Sponsor view</button>
+        <button id="viewStudentBtn" class="secondary" type="button">Student view</button>
+      </div>
+
+      <div class="balanceBox">
+        <span id="balanceLabel">Virtual card balance</span>
+        <strong id="balance">—</strong>
+        <span id="frozenLine" class="frozenTag" hidden>Virtual card paused</span>
+      </div>
+      <p id="pendingLine" class="hint" aria-live="polite" hidden></p>
+
+      <div class="cardVisual">
+        <div class="cardTop"><span>SponsorCard</span><span>Online dollar virtual card</span></div>
+        <div class="cardNum">•••• <span id="last4">····</span></div>
+        <div class="cardMeta"><span id="cardStudent"></span><span id="cardSponsor"></span></div>
+      </div>
+
+      <!-- Sponsor: one main action -->
+      <div id="sponsorTools" hidden>
+        <div id="studentLinkBox" class="paymentBox" hidden>
+          <p><strong>Send this link to the student</strong> — it opens their screen.</p>
+          <p><a id="studentLinkInline" href="#"></a></p>
+          <button id="copyStudentLinkInline" class="secondary" type="button">Copy student link</button>
+          <p id="copyStudentNote" class="hint" aria-live="polite"></p>
+        </div>
+        <p id="limitLine" class="limitLine"></p>
+        <div class="bar" aria-hidden="true"><div id="limitBar"></div></div>
+        <form id="usdcForm">
+          <label>How much to add ($)
+            <input name="amountUsd" type="number" inputmode="decimal" min="5" max="10000" step="0.01" value="20" required></label>
+          <button id="usdcBtn" class="primary" type="submit">Load with USDC</button>
+          <p class="hint" id="usdcHint">You pay from your wallet. The card loads by itself when the money lands.</p>
+        </form>
+
+        <div id="paymentBox" class="paymentBox" hidden>
+          <h3>Your payment</h3>
+          <ol id="paymentSteps" class="steps">
+            <li data-step="0">Waiting</li><li data-step="1">Paid</li><li data-step="2">Loaded</li>
+          </ol>
+          <p id="paymentStatus" aria-live="polite"></p>
+          <p id="paymentAmounts" class="hint"></p>
+          <p id="paymentLinks" class="payLinks"></p>
+          <p class="hint">Or send to this address yourself:</p>
+          <p class="addressRow"><code id="paymentAddress"></code>
+            <button id="copyAddressBtn" class="secondary small" type="button">Copy address</button></p>
+          <p class="hint" id="paymentExpiry"></p>
+          <button id="paymentPollBtn" class="secondary" type="button">Check again</button>
+          <button id="paymentSimBtn" class="secondary" type="button" hidden>Test: pretend I paid</button>
+        </div>
+
+        <details class="more">
+          <summary>More sponsor controls</summary>
+          <form id="topupForm">
+            <label>Add from loading account ($)
+              <input name="amountUsd" type="number" inputmode="decimal" min="5" max="10000" step="0.01" value="20"></label>
+            <button class="secondary" type="submit">Add money</button>
+          </form>
+          <form id="limitForm">
+            <label>New limit ($)
+              <input name="limitUsd" type="number" inputmode="decimal" min="5" max="10000" step="0.01"></label>
+            <button class="secondary" type="submit">Set limit</button>
+          </form>
+          <button id="freezeBtn" class="secondary danger" type="button">Pause virtual card</button>
+          <button id="rotateStudentBtn" class="secondary" type="button">Make a new student link</button>
+          <p class="hint">Use this if the student link was shared with the wrong person. The old link stops working at once.</p>
+          <p id="rotateNote" class="hint" aria-live="polite"></p>
+          <div id="freezeConfirm" class="confirm" hidden>
+            <p id="freezeConfirmText"></p>
+            <button id="freezeYesBtn" class="primary" type="button">Yes, pause it</button>
+            <button id="freezeNoBtn" class="secondary" type="button">Cancel</button>
+          </div>
+        </details>
+      </div>
+
+      <!-- Student: one main action -->
+      <div id="studentTools" hidden>
+        <button id="showCardBtn" class="primary" type="button">Show virtual card</button>
+        <button id="walletBtn" class="secondary" type="button" hidden>Add to phone wallet</button>
+        <p id="walletNote" class="hint" aria-live="polite"></p>
+        <div id="cardDetails" class="detailsBox" hidden>
+          <div id="detailsFields"></div>
+          <p id="detailsNote" class="hint"></p>
+          <button id="hideCardBtn" class="secondary" type="button">Hide virtual card</button>
+        </div>
+
+        <h3>Payment codes</h3>
+        <p class="hint">If a payment page asks for a code, it will show here.</p>
+        <ul id="codes" class="codes"></ul>
+        <p id="codesNote" class="hint" aria-live="polite"></p>
+        <button id="refreshCodesBtn" class="secondary" type="button">Refresh codes</button>
+      </div>
+
+      <details id="simulateBox" class="more" hidden>
+        <summary>Demo Controls (test only — hidden in live)</summary>
+        <p class="hint">Sandbox/demo only, sponsor screen only. No real money moves.
+        Simulate sponsor paying uses the test button on the payment box above.</p>
+        <form id="simulateForm">
+          <label>Student paying for<input name="merchant" maxlength="60" value="Coursera course"></label>
+          <label>Amount ($)<input name="amountUsd" type="number" inputmode="decimal" min="0.01" max="10000" step="0.01" value="15"></label>
+          <label>Outcome
+            <select name="outcome">
+              <option value="approved" selected>Approved</option>
+              <option value="declined">Declined</option>
+            </select></label>
+          <button class="secondary" type="submit">Simulate student payment</button>
+        </form>
+        <button id="simActivateBtn" class="secondary" type="button">Simulate card switch-on</button>
+        <button id="sandboxResetBtn" class="secondary danger" type="button">Reset sandbox (fresh fake $1,000)</button>
+        <p class="hint">Reset warning: existing test cards may stop working after a sandbox reset.</p>
+      </details>
+
+      <p id="actionError" class="error" role="alert"></p>
+      <p id="actionNote" class="hint" aria-live="polite"></p>
+      <p id="updatedLine" class="hint" aria-live="polite"></p>
+      <button id="retryBtn" class="secondary" type="button" hidden>Try again</button>
+
+      <h3>Receipts</h3>
+      <ul id="receipts" class="receipts"></ul>
+
+      <div id="traceBox" hidden>
+        <h3>Under the hood — live trace</h3>
+        <p class="hint">For judges: the engineering, visible in real time. Limit reservations, payment state moves, verified webhooks, retry safety. No secrets shown.</p>
+        <ol id="trace" class="trace" aria-live="polite"></ol>
+      </div>
+
+      <details id="txBox" class="more" hidden>
+        <summary>Virtual card activity from Vibed</summary>
+        <ul id="transactions" class="receipts"></ul>
+      </details>
+    </div>
+  </section>
+</main>
+
+<footer>Built on the Vibed Cards API (white-label) for the Vibed $25,000 hackathon. Test mode moves no real money.</footer>
+<script src="/app.js"></script>
+</body>
+</html>

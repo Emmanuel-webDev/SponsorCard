@@ -1,0 +1,31 @@
+# Render Blueprint: free Node web service for SponsorCard.
+# Deploy: Render dashboard -> New -> Blueprint -> pick this repo.
+# With no env vars set the app runs in clearly-labelled DEMO mode
+# (mock virtual card, no real money) so judges can try it instantly.
+# To switch to the Vibed sandbox, set all three secrets below in the
+# Render dashboard (Environment tab) - never commit real values here.
+services:
+  - type: web
+    name: sponsorcard
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # PORT is set by Render automatically; server.js reads process.env.PORT.
+      # Leave these three empty/unset for demo mode. Setting a vbd_test_ key
+      # requires BOTH other secrets or the server refuses to start (by design).
+      - key: VIBED_API_KEY
+        sync: false
+      - key: VIBED_WEBHOOK_SECRET
+        sync: false
+      - key: SPONSORCARD_ADMIN_TOKEN
+        sync: false
+    # WARNING: no persistent disk on the free plan. The JSON store
+    # (data/db.json) lives on ephemeral disk and resets on every deploy,
+    # restart, or spin-down. Demo cards/links may disappear. That is fine
+    # for judging the demo; real users need a database (see README).

@@ -1,0 +1,14 @@
+{
+  "description": "Sponsor abroad loads dollars. Nigerian student spends them. Sponsor sees every receipt.",
+  "engines": {
+    "node": ">=18"
+  },
+  "name": "sponsorcard",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "type": "commonjs",
+  "version": "0.1.0"
+}
