@@ -29,9 +29,17 @@
         <div class="heroCopy">
           <h1>Sponsor loads dollars. Student spends.</h1>
           <p class="heroLede">Nigerian students pay online. Sponsors set limits and see every receipt.</p>
-          <div class="heroActions">
-            <a id="heroCreateBtn" class="btnPrimary" href="#create">Create a student card</a>
-            <button id="demoSeedBtn" class="btnSecondary" type="button">See the demo</button>
+          <div id="landingModeToggle" class="modeTabs" role="tablist" aria-label="Choose how to try SponsorCard">
+            <button id="tabDemo" class="modeTab" type="button" role="tab" aria-selected="true" aria-controls="panelDemo">Try the demo</button>
+            <button id="tabSandbox" class="modeTab" type="button" role="tab" aria-selected="false" aria-controls="panelSandbox">Judge sandbox</button>
+          </div>
+          <div id="panelDemo" class="modePanel" role="tabpanel" aria-labelledby="tabDemo">
+            <p class="modeExplain">For voters: no invite code needed. Opens a pre-loaded mock card in 10 seconds.</p>
+            <button id="demoSeedBtn" class="btnPrimary" type="button">Try the demo</button>
+          </div>
+          <div id="panelSandbox" class="modePanel" role="tabpanel" aria-labelledby="tabSandbox" hidden>
+            <p id="sandboxExplain" class="modeExplain">For judges: real Vibed test cards with fake money. Requires the judge invite code.</p>
+            <a id="heroCreateBtn" class="btnPrimary" href="#create">Create a sandbox card</a>
           </div>
           <p id="demoSeedNote" class="helperSlot" aria-live="polite"></p>
           <p id="demoSeedError" class="errorSlot" role="alert"></p>
@@ -509,7 +517,7 @@
           </form>
           <button id="simActivateBtn" class="btnSecondary fullBtn" type="button">Simulate card switch-on</button>
           <button id="sandboxResetBtn" class="btnDanger fullBtn" type="button">Reset sandbox (fresh fake $1,000)</button>
-          <p class="fieldHelp">Reset warning: existing test cards may stop working after a sandbox reset.</p>
+          <p id="sandboxResetWarn" class="fieldHelp">Reset warning: existing test cards may stop working after a sandbox reset.</p>
         </details>
 
         <p id="actionError" class="errorSlot" role="alert"></p>

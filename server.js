@@ -41,9 +41,19 @@ const envNum = (name, fallback) => {
 // GET /cards/{id} every 30s, give up at Vibed's 10-minute auto-cancel.
 const ACTIVATION_POLL_MS = envNum('SPONSORCARD_ACTIVATION_POLL_MS', 30000);
 const ACTIVATION_TIMEOUT_MS = envNum('SPONSORCARD_ACTIVATION_TIMEOUT_MS', 10 * 60 * 1000);
-const vibed = MODE === 'demo'
-  ? createMockClient({ activationDelayMs: envNum('SPONSORCARD_MOCK_ACTIVATION_MS', 30000) })
-  : createClient(API_KEY);
+const DEMO_ENABLED = MODE !== 'live';
+const mockClient = createMockClient({ activationDelayMs: envNum('SPONSORCARD_MOCK_ACTIVATION_MS', 30000) });
+const realClient = MODE === 'demo' ? null : createClient(API_KEY);
+const vibed = realClient || mockClient;
+
+function studentMode(s) {
+  if (s && (s.mode === 'demo' || s.mode === 'sandbox' || s.mode === 'live')) return s.mode;
+  if (s && String(s.cardId || '').startsWith('demo_card_')) return 'demo';
+  return MODE;
+}
+function clientFor(s) {
+  return studentMode(s) === 'demo' ? mockClient : realClient;
+}
 // Live Vibed pricing (public endpoint, 5-min cache, labelled fallback).
 const pricing = createPricingService({
   url: process.env.SPONSORCARD_PRICING_URL || undefined,
@@ -60,12 +70,13 @@ for (const s of store.allStudents()) {
   if (!s.cardStatus) { s.cardStatus = s.frozen ? 'frozen' : 'active'; changed = true; }
   if (s.activationPending === undefined) { s.activationPending = s.cardStatus === 'switching_on'; changed = true; }
   if (!Array.isArray(s.otpCodes)) { s.otpCodes = []; changed = true; }
+  if (!s.mode) { s.mode = String(s.cardId || '').startsWith('demo_card_') ? 'demo' : MODE; changed = true; }
   const { drift } = domain.syncLoadedCache(s);
   if (drift !== 0) { changed = true; log('error', 'loaded_total_drift_repaired', { studentId: s.id, drift }); }
   if (changed) store.putStudent(s);
 }
-if (MODE === 'demo' && typeof vibed.hydrate === 'function') {
-  vibed.hydrate(store.allStudents());
+if (DEMO_ENABLED) {
+  mockClient.hydrate(store.allStudents().filter((s) => studentMode(s) === 'demo'));
 }
 
 const MAX_BODY = 64 * 1024;
@@ -156,7 +167,7 @@ function publicPayment(x) {
 function publicStudent(s, role) {
   const { loaded, reserved, pendingTopups } = committedUsd(s);
   return {
-    id: s.id, role, mode: vibed.mode,
+    id: s.id, role, mode: studentMode(s), serverMode: MODE,
     sponsorName: s.sponsorName, studentName: s.studentName,
     cardId: role === 'sponsor' ? s.cardId : undefined,
     last4: s.last4, frozen: s.frozen, cardStatus: s.cardStatus || (s.frozen ? 'frozen' : 'active'),
@@ -210,7 +221,7 @@ function addReceipt(student, receipt) {
 async function maybeFreezeAtLimit(student) {
   if (!student.frozen && student.cardStatus === 'active'
       && shouldFreeze({ limitUsd: student.limitUsd, receipts: student.receipts })) {
-    await vibed.freeze(student.cardId, `sponsorcard-freeze-limit-${student.id}-${crypto.randomUUID()}`);
+    await clientFor(student).freeze(student.cardId, `sponsorcard-freeze-limit-${student.id}-${crypto.randomUUID()}`);
     setCardState(student, 'frozen');
     student.frozenByLimit = true;
     addReceipt(student, {
@@ -239,7 +250,7 @@ function ensureActivationPoller(student) {
   }
   const remaining = Math.max(0, Date.parse(student.activationDeadlineAt) - Date.now());
   const run = pollActivation({
-    getCard: () => vibed.getCard(student.cardId),
+    getCard: () => clientFor(student).getCard(student.cardId),
     intervalMs: ACTIVATION_POLL_MS,
     timeoutMs: remaining,
   }).then(async ({ outcome, card, polls }) => {
@@ -290,7 +301,7 @@ for (const s of store.allStudents()) {
 function applyPaymentUpdate(student, rawPayment, source = 'poll') {
   const before = (student.payments || []).find((x) => rawPayment && x.id === (rawPayment.id || (rawPayment.payment && rawPayment.payment.id)));
   const prev = before && before.status;
-  const record = domain.applyPaymentUpdate(student, rawPayment, MODE);
+  const record = domain.applyPaymentUpdate(student, rawPayment, studentMode(student));
   if (record && prev && record.status !== prev) {
     addTrace(student, 'state', `Payment state: ${prev} -> ${record.status}`,
       source === 'webhook'
@@ -358,7 +369,7 @@ function issueLinks(student) {
 
 const routes = {
   'GET /api/health': async (req, res) => sendJson(res, 200, {
-    ok: true, mode: vibed.mode, students: store.allStudents().length,
+    ok: true, mode: MODE, demoEnabled: DEMO_ENABLED, students: store.allStudents().length,
     integrityProblems: store.validate().length, ...metricsSnapshot(),
   }),
 
@@ -439,7 +450,7 @@ const routes = {
       if (!card || !card.id) throw new VibedError(502, 'ISSUE_FAILED', 'The card could not be made. Wait a minute, then try again.');
       const switchingOn = Boolean(card.activation_pending);
       const student = {
-        id, sponsorName, studentName, studentEmail, cardType,
+        id, mode: MODE, sponsorName, studentName, studentEmail, cardType,
         cardId: card.id, last4: card.last4 || null, frozen: false,
         cardStatus: switchingOn ? 'switching_on' : 'active',
         activationPending: switchingOn, activationDeadlineAt: null, otpCodes: [],
@@ -494,12 +505,12 @@ const routes = {
     });
   },
 
-  // One-click judge demo (vertical slice): pre-populated realistic data
-  // so the aha lands in seconds. Demo mode only — in sandbox/live this
-  // route does not exist, so it can never create real cards or move
-  // money. Labelled demo in every response and receipt.
+  // One-click judge/voter demo: pre-populated realistic data so the aha
+  // lands in seconds. Enabled in demo and sandbox deployments (always
+  // uses mockClient, never real Vibed or sandbox balance). Off (404) in
+  // live mode. Labelled demo in every response, receipt, and screen.
   'POST /api/demo/seed': async (req, res) => {
-    if (MODE !== 'demo') return sendJson(res, 404, { error: 'That page does not exist. Check the link, then try again.' });
+    if (!DEMO_ENABLED) return sendJson(res, 404, { error: 'That page does not exist. Check the link, then try again.' });
     if (!limiters.createIp.check(clientIp(req)) || !limiters.createGlobal.check('global')) {
       return rateLimited(res);
     }
@@ -507,12 +518,12 @@ const routes = {
     const id = `stu_${crypto.randomBytes(9).toString('hex')}`;
     const sponsorName = 'Aunty in Houston (demo)';
     const studentName = 'Chiamaka, UNILAG (demo)';
-    const issued = await vibed.issueOnlineCard({ studentId: id, studentName, studentEmail: '' });
+    const issued = await mockClient.issueOnlineCard({ studentId: id, studentName, studentEmail: '' });
     const card = issued.card || issued;
     const now = Date.now();
     const at = (minsAgo) => new Date(now - minsAgo * 60000).toISOString();
     const student = {
-      id, sponsorName, studentName, studentEmail: '',
+      id, mode: 'demo', sponsorName, studentName, studentEmail: '',
       cardId: card.id, last4: card.last4 || null, frozen: false, cardStatus: 'active', frozenByLimit: false,
       cardType: 'online', activationPending: false, activationDeadlineAt: null, otpCodes: [],
       limitUsd: 100, totalLoadedUsd: 0, receipts: [], payments: [], reservations: [],
@@ -522,24 +533,24 @@ const routes = {
     addTrace(student, 'limit', 'Limit check passed', '$50 first load fits inside the $100 sponsor limit; room reserved before any Vibed call.', at(59));
     store.putStudent(student);
     // 1) Sponsor first load $50.
-    await vibed.topup(card.id, 50, `sponsorcard-demo-seed-topup-${id}`);
+    await mockClient.topup(card.id, 50, `sponsorcard-demo-seed-topup-${id}`);
     student.receipts.unshift({
       id: `local-${crypto.randomUUID()}`, at: at(55), kind: 'topup',
       label: 'Sponsor added $50.00 (demo)', amountUsd: 50, status: 'completed', countedLoaded: true, settled: true,
     });
     // 2) The Vibed-only edge: sponsor loads $20 more with USDC on Solana.
-    const created = await vibed.createPayment({
+    const created = await mockClient.createPayment({
       cardId: card.id, amountUsd: 20, studentId: id,
       idempotencyKey: `sponsorcard-demo-seed-payment-${id}`,
     });
-    await vibed.simulatePayment(created.id);
-    const fresh = await vibed.getPayment(created.id);
+    await mockClient.simulatePayment(created.id);
+    const fresh = await mockClient.getPayment(created.id);
     const normalized = normalizePayment(fresh);
     const record = { ...normalized, cardId: card.id, clientRef: id, createdAt: at(30), countedLoaded: true };
     student.payments.unshift(record);
     student.receipts.unshift({ ...receiptForPayment(record), at: at(30) });
     // 3) Student pays for a course; sponsor sees the receipt.
-    const purchase = await vibed.simulatePurchase(card.id, { amountUsd: 15, merchant: 'Coursera course (demo)' });
+    const purchase = await mockClient.simulatePurchase(card.id, { amountUsd: 15, merchant: 'Coursera course (demo)' });
     const txn = purchase.transaction;
     student.receipts.unshift({
       id: txn.id, at: at(10), kind: 'purchase', label: 'Coursera course (demo)',
@@ -570,7 +581,7 @@ const routes = {
     let transactions = [];
     let balanceStale = false;
     try {
-      card = await vibed.getCard(student.cardId);
+      card = await clientFor(student).getCard(student.cardId);
       await withLock(`student:${student.id}`, async () => {
         const s = store.getStudent(student.id);
         if (!s) return;
@@ -605,7 +616,7 @@ const routes = {
       log('error', 'vibed_get_card_failed', { studentId: student.id, error: String(err.message).slice(0, 200) });
     }
     try {
-      const tx = await vibed.getTransactions(student.cardId);
+      const tx = await clientFor(student).getTransactions(student.cardId);
       transactions = tx.data || [];
     } catch (err) {
       balanceStale = true;
@@ -647,7 +658,7 @@ const routes = {
       student.reservations.push(reservation);
       store.putStudent(student);
       try {
-        const top = await vibed.topup(student.cardId, b.amountUsd, `sponsorcard-topup-${gate.key}`);
+        const top = await clientFor(student).topup(student.cardId, b.amountUsd, `sponsorcard-topup-${gate.key}`);
         reservation.status = 'done';
         addReceipt(student, {
           id: `local-${crypto.randomUUID()}`, at: new Date().toISOString(), kind: 'topup',
@@ -711,7 +722,8 @@ const routes = {
         return sendJson(res, 409, { error: 'The virtual card is still switching on. Wait a few minutes until it is ready, then pause it here if you still want to.' });
       }
       const freezeKey = `sponsorcard-freeze-${student.id}-${b.frozen ? 'on' : 'off'}-${crypto.randomUUID()}`;
-      if (b.frozen) await vibed.freeze(student.cardId, freezeKey); else await vibed.unfreeze(student.cardId, freezeKey);
+      const client = clientFor(student);
+      if (b.frozen) await client.freeze(student.cardId, freezeKey); else await client.unfreeze(student.cardId, freezeKey);
       domain.applyCardFrozen(student, b.frozen);
       addTrace(student, 'freeze', b.frozen ? 'Card state: active -> frozen' : 'Card state: frozen -> active', 'Single state writer keeps status and paused flag impossible to contradict.');
       addReceipt(student, {
@@ -776,7 +788,7 @@ const routes = {
       student.reservations.push(reservation);
       store.putStudent(student);
       try {
-        const created = await vibed.createPayment({
+        const created = await clientFor(student).createPayment({
           cardId: student.cardId, amountUsd: b.amountUsd, studentId: student.id,
           idempotencyKey: `sponsorcard-payment-${gate.key}`,
         });
@@ -797,7 +809,7 @@ const routes = {
         const response = {
           student: publicStudent(student, role), payment: publicPayment(record),
           message: statusMessage(record.status),
-          note: MODE === 'demo'
+          note: studentMode(student) === 'demo'
             ? 'Demo only: this payment page and address are fake, so do not send money. Tap the test button below to see it finish.'
             : 'Tap Pay now and send the exact amount shown. The link works for 24 hours and the card loads by itself.',
         };
@@ -819,51 +831,54 @@ const routes = {
     if (!known) return sendJson(res, 404, { error: 'We could not find that payment. Create a new payment link, then try again.' });
     let record = known;
     if (!isTerminal(known.status)) {
-      const fresh = await vibed.getPayment(params.paymentId);
+      const fresh = await clientFor(student).getPayment(params.paymentId);
       record = await withLock(`student:${student.id}`, async () => applyPaymentUpdate(student, fresh) || known);
     }
     sendJson(res, 200, { student: publicStudent(student, role), payment: publicPayment(record), message: statusMessage(record.status) });
   },
 
   'POST /api/students/:id/payments/:paymentId/simulate-pay': async (req, res, params) => {
-    if (MODE === 'live') return sendJson(res, 400, { error: 'This is live, so test payments are off. Send the exact amount from your wallet to finish.' });
     const { student, role, error } = authStudent(req, params.id);
     if (error) return sendJson(res, error[0], { error: error[1] });
+    const sMode = studentMode(student);
+    if (sMode === 'live') return sendJson(res, 400, { error: 'This is live, so test payments are off. Send the exact amount from your wallet to finish.' });
     if (role !== 'sponsor') return sendJson(res, 403, { error: 'Only the sponsor link can add money. Open your sponsor link, then try again.' });
     const known = (student.payments || []).find((x) => x.id === params.paymentId);
     if (!known) return sendJson(res, 404, { error: 'We could not find that payment. Create a new payment link, then try again.' });
-    await vibed.simulatePayment(params.paymentId);
-    const fresh = await vibed.getPayment(params.paymentId);
+    const client = clientFor(student);
+    await client.simulatePayment(params.paymentId);
+    const fresh = await client.getPayment(params.paymentId);
     const record = await withLock(`student:${student.id}`, async () => applyPaymentUpdate(student, fresh) || known);
     sendJson(res, 200, {
       student: publicStudent(student, role), payment: publicPayment(record), message: statusMessage(record.status),
-      note: MODE === 'sandbox' ? 'Test payment done. The card should show as Loaded.' : 'Test payment done. No real money moved.',
+      note: sMode === 'sandbox' ? 'Test payment done. The card should show as Loaded.' : 'Test payment done. No real money moved.',
     });
   },
 
   'GET /api/students/:id/card-details': async (req, res, params) => {
     const { student, role, error } = authStudent(req, params.id);
     if (error) return sendJson(res, error[0], { error: error[1] });
+    const sMode = studentMode(student);
     if (role !== 'student') {
       return sendJson(res, 403, { error: 'Card numbers show on the student screen only. Send the student their own link to pay online.' });
     }
     if (student.cardStatus === 'switching_on') {
       return sendJson(res, 200, {
         details: {
-          available: false, kind: 'none', demo: MODE === 'demo', last4: student.last4,
+          available: false, kind: 'none', demo: sMode === 'demo', last4: student.last4,
           note: 'Your virtual card is switching on. It usually takes a few minutes. Wait, then tap Show virtual card again.',
         },
       });
     }
     try {
-      const card = await vibed.revealCard(student.cardId);
+      const card = await clientFor(student).revealCard(student.cardId);
       if (card.last4) student.last4 = card.last4;
-      return sendJson(res, 200, { details: normalizeCardDetails(card, { fallbackLast4: student.last4, mode: vibed.mode }) });
+      return sendJson(res, 200, { details: normalizeCardDetails(card, { fallbackLast4: student.last4, mode: sMode }) });
     } catch (err) {
       log('error', 'vibed_reveal_failed', { studentId: student.id, error: String(err.message).slice(0, 200) });
       return sendJson(res, 200, {
         details: {
-          available: false, kind: 'none', demo: MODE === 'demo', last4: student.last4,
+          available: false, kind: 'none', demo: sMode === 'demo', last4: student.last4,
           note: 'Your full virtual card number is not ready to show yet. Wait a minute, then tap Show virtual card again. If it still does not show, ask your sponsor for help.',
         },
       });
@@ -873,11 +888,12 @@ const routes = {
   'GET /api/students/:id/codes': async (req, res, params) => {
     const { student, role, error } = authStudent(req, params.id);
     if (error) return sendJson(res, error[0], { error: error[1] });
+    const sMode = studentMode(student);
     if (role !== 'student') {
       return sendJson(res, 403, { error: 'Payment codes show on the student screen only, while they pay.' });
     }
     try {
-      const data = await vibed.getCodes(student.cardId);
+      const data = await clientFor(student).getCodes(student.cardId);
       // Merge codes pushed by card.otp webhooks with the pull endpoint;
       // dedupe by code+time. Student screen only, never sponsor.
       const merged = new Map();
@@ -888,7 +904,7 @@ const routes = {
         .sort((a, b) => String(b.receivedAt || '').localeCompare(String(a.receivedAt || '')))
         .slice(0, 5);
       return sendJson(res, 200, {
-        codes, demo: MODE === 'demo',
+        codes, demo: sMode === 'demo',
         note: codes.length
           ? 'Type this code on the payment page. Do not share it with anyone.'
           : 'No code right now. If a payment page asks for a code, wait a few seconds, then tap Refresh codes.',
@@ -897,7 +913,7 @@ const routes = {
       log('error', 'vibed_codes_failed', { studentId: student.id, error: String(err.message).slice(0, 200) });
       const pushed = normalizeCodes({ codes: domain.freshOtps(student) });
       return sendJson(res, 200, {
-        codes: pushed, demo: MODE === 'demo',
+        codes: pushed, demo: sMode === 'demo',
         note: pushed.length
           ? 'Type this code on the payment page. Do not share it with anyone.'
           : 'Codes could not load right now. Wait a few seconds, then tap Refresh codes.',
@@ -907,9 +923,10 @@ const routes = {
 
   // Demo/sandbox only, sponsor-only: simulate the student paying.
   'POST /api/students/:id/simulate-purchase': async (req, res, params) => {
-    if (MODE === 'live') return sendJson(res, 400, { error: 'This is live, so test payments are off. Pay on the real payment page instead.' });
     const { student, role, error } = authStudent(req, params.id);
     if (error) return sendJson(res, error[0], { error: error[1] });
+    const sMode = studentMode(student);
+    if (sMode === 'live') return sendJson(res, 400, { error: 'This is live, so test payments are off. Pay on the real payment page instead.' });
     if (role !== 'sponsor') return sendJson(res, 403, { error: 'Test payments are on the sponsor screen only. Open your sponsor link to try them.' });
     const b = await readJson(req);
     if (!validMoney(b.amountUsd, { min: 0.01 })) return sendJson(res, 400, { error: 'Enter an amount above $0, exact to the cent, then try again.' });
@@ -919,8 +936,8 @@ const routes = {
     if (!['approved', 'declined'].includes(outcome)) {
       return sendJson(res, 400, { error: 'Choose approved or declined for the test payment, then try again.' });
     }
-    const result = await vibed.simulatePurchase(student.cardId, { amountUsd: b.amountUsd, merchant: merchant.trim(), outcome });
-    if (MODE === 'demo') {
+    const result = await clientFor(student).simulatePurchase(student.cardId, { amountUsd: b.amountUsd, merchant: merchant.trim(), outcome });
+    if (sMode === 'demo') {
       await withLock(`student:${student.id}`, async () => {
         const txn = result.transaction;
         addReceipt(student, {
@@ -934,7 +951,7 @@ const routes = {
     sendJson(res, 200, {
       student: publicStudent(student, role),
       result: { transaction: result.transaction || null, demo: Boolean(result.demo) },
-      note: MODE === 'sandbox' ? 'Test payment sent. The receipt will appear below in a moment.' : undefined,
+      note: sMode === 'sandbox' ? 'Test payment sent. The receipt will appear below in a moment.' : undefined,
     });
   },
 
@@ -942,11 +959,11 @@ const routes = {
   // activate a switching-on test card, reset the sandbox to a fresh
   // fake $1,000. Simulate pay/purchase live on their own routes above.
   'POST /api/students/:id/simulate-activate': async (req, res, params) => {
-    if (MODE === 'live') return sendJson(res, 400, { error: 'This is live, so test controls are off. The card switches on by itself in a few minutes.' });
     const { student, role, error } = authStudent(req, params.id);
     if (error) return sendJson(res, error[0], { error: error[1] });
+    if (studentMode(student) === 'live') return sendJson(res, 400, { error: 'This is live, so test controls are off. The card switches on by itself in a few minutes.' });
     if (role !== 'sponsor') return sendJson(res, 403, { error: 'Test controls are on the sponsor screen only. Open your sponsor link to try them.' });
-    await vibed.simulateActivate(student.cardId);
+    await clientFor(student).simulateActivate(student.cardId);
     await withLock(`student:${student.id}`, async () => {
       if (student.cardStatus === 'switching_on') {
         student.activationPending = false;
@@ -960,13 +977,19 @@ const routes = {
   },
 
   'POST /api/students/:id/sandbox-reset': async (req, res, params) => {
-    if (MODE === 'live') return sendJson(res, 400, { error: 'This is live, so test controls are off.' });
     const { student, role, error } = authStudent(req, params.id);
     if (error) return sendJson(res, error[0], { error: error[1] });
+    const sMode = studentMode(student);
+    if (sMode === 'live') return sendJson(res, 400, { error: 'This is live, so test controls are off.' });
     if (role !== 'sponsor') return sendJson(res, 403, { error: 'Test controls are on the sponsor screen only. Open your sponsor link to try them.' });
-    await vibed.sandboxReset();
+    // In dual-mode (sandbox deployment), demo students can NEVER call
+    // sandbox reset or touch real Vibed endpoints.
+    if (sMode === 'demo' && MODE !== 'demo') {
+      return sendJson(res, 403, { error: 'Sandbox reset is for sandbox cards only. Demo cards cannot reset the sandbox.' });
+    }
+    await clientFor(student).sandboxReset();
     return sendJson(res, 200, {
-      note: MODE === 'sandbox'
+      note: sMode === 'sandbox'
         ? 'Sandbox reset to a fresh fake $1,000. Existing test cards may stop working — create a new student card to keep testing.'
         : 'Demo reset. Demo cards are cleared — open a fresh demo to keep testing.',
     });
@@ -978,6 +1001,7 @@ const routes = {
   'POST /api/students/:id/wallet-code': async (req, res, params) => {
     const { student, role, error } = authStudent(req, params.id);
     if (error) return sendJson(res, error[0], { error: error[1] });
+    const sMode = studentMode(student);
     if (role !== 'student') {
       return sendJson(res, 403, { error: 'Adding to a phone wallet happens on the student screen only. Send the student their own link.' });
     }
@@ -988,11 +1012,11 @@ const routes = {
       return sendJson(res, 200, { available: false, activating: true, note: 'Activating card (~2 min). Wait a little, then tap Add to phone wallet again.' });
     }
     try {
-      const out = await vibed.walletCode(student.cardId);
+      const out = await clientFor(student).walletCode(student.cardId);
       const { safeHttpsUrl } = require('./lib/security');
       const walletLink = safeHttpsUrl(out.wallet_link || out.walletLink);
       return sendJson(res, 200, {
-        available: Boolean(walletLink), demo: MODE === 'demo', walletLink,
+        available: Boolean(walletLink), demo: sMode === 'demo', walletLink,
         note: walletLink
           ? 'Open this on your phone to add the virtual card to your wallet. Nigerian wallet use is not confirmed yet — if it fails, pay online with the card number.'
           : 'Demo standard card: no real wallet link. In live mode this opens Apple Pay or Google Pay on your phone.',
@@ -1044,6 +1068,10 @@ const routes = {
       const paymentId = receipt.payment && receipt.payment.id;
       const student = paymentId ? store.findByPaymentId(paymentId) : null;
       if (!student) return sendJson(res, 200, { ok: true, ignored: 'unknown payment' });
+      // In sandbox/live deployments, webhooks can NEVER touch a demo student.
+      if (MODE !== 'demo' && studentMode(student) !== MODE) {
+        return sendJson(res, 200, { ok: true, ignored: 'mode mismatch' });
+      }
       // Claim before mutating: a concurrent replay loses here.
       if (!store.claimEvent(event.id)) return sendJson(res, 200, { ok: true, duplicate: true });
       addTrace(student, 'webhook', 'Webhook signature verified', 'HMAC signature matched on the raw body; event id claimed before mutating, known payment/amount/mode checked.');
@@ -1061,6 +1089,10 @@ const routes = {
 
     const student = receipt.cardId ? store.findByCardId(receipt.cardId) : null;
     if (!student) return sendJson(res, 200, { ok: true, ignored: 'unknown card' });
+    // In sandbox/live deployments, webhooks can NEVER touch a demo student.
+    if (MODE !== 'demo' && studentMode(student) !== MODE) {
+      return sendJson(res, 200, { ok: true, ignored: 'mode mismatch' });
+    }
     if (receipt.clientRef && receipt.clientRef !== student.id) {
       return sendJson(res, 200, { ok: true, ignored: 'client mismatch' });
     }

@@ -5,6 +5,8 @@ const params = new URLSearchParams(location.search);
 let studentId = params.get('student');
 let token = params.get('token');
 let mode = 'demo';
+let serverMode = 'demo';
+let demoEnabled = true;
 
 // Server state (single source of truth, replaced wholesale on revalidate)
 // vs UI state (timers, open payment, in-flight flags, wizard step) kept apart.
@@ -135,6 +137,7 @@ function syncRoute() {
   }
   card.hidden = true;
   if (navCta) navCta.hidden = false;
+  updateModeBadge(serverMode);
   const route = location.hash === '#create' ? 'create' : 'home';
   home.hidden = route !== 'home';
   create.hidden = route !== 'create';
@@ -199,6 +202,8 @@ function renderCard(data) {
   serverState.updatedAt = new Date();
   const s = data.student;
   mode = s.mode;
+  if (s.serverMode) serverMode = s.serverMode;
+  updateModeBadge(mode);
   role = s.role;
   frozen = Boolean(s.frozen);
   studentName = s.studentName;
@@ -260,6 +265,9 @@ function renderCard(data) {
   $('showCardBtn').disabled = switchingOn;
   $('showCardBtn').textContent = switchingOn ? 'Activating card (~2 min)…' : 'Show virtual card';
   $('simulateBox').hidden = mode === 'live' || role !== 'sponsor';
+  const blockDemoReset = mode === 'demo' && serverMode !== 'demo';
+  if ($('sandboxResetBtn')) $('sandboxResetBtn').hidden = blockDemoReset;
+  if ($('sandboxResetWarn')) $('sandboxResetWarn').hidden = blockDemoReset;
   renderSplit().catch(() => {});
   $('txBox').hidden = role !== 'sponsor';
   $('traceBox').hidden = role !== 'sponsor';
@@ -470,13 +478,43 @@ async function loadPricing() {
     + `Standard card ${money(st.cardIssueUsd)} once, load fee ${st.topupFeePercent}% + ${money(st.topupFixedFeeUsd)}, first load at least ${money(st.firstTopupMinUsd)}, later loads at least ${money(st.topupMinUsd)}. No monthly fee.`;
 }
 
+function updateModeBadge(m) {
+  $('modeBadge').textContent = m === 'sandbox' ? 'Sandbox mode'
+    : m === 'live' ? 'Live mode' : 'Demo mode';
+}
+
+function setLandingPath(which) {
+  const isDemo = which === 'demo' && demoEnabled;
+  if ($('tabDemo')) $('tabDemo').setAttribute('aria-selected', String(isDemo));
+  if ($('tabSandbox')) $('tabSandbox').setAttribute('aria-selected', String(!isDemo));
+  if ($('panelDemo')) $('panelDemo').hidden = !isDemo;
+  if ($('panelSandbox')) $('panelSandbox').hidden = isDemo;
+}
+
+if ($('tabDemo')) $('tabDemo').addEventListener('click', () => setLandingPath('demo'));
+if ($('tabSandbox')) $('tabSandbox').addEventListener('click', () => setLandingPath('sandbox'));
+
 async function refreshBadge() {
   try {
     const h = await api('/api/health');
-    mode = h.mode;
-    $('modeBadge').textContent = mode === 'sandbox' ? 'Sandbox mode'
-      : mode === 'live' ? 'Live mode' : 'Demo mode';
-    if ($('demoSeedBtn')) $('demoSeedBtn').hidden = mode !== 'demo';
+    serverMode = h.mode;
+    demoEnabled = h.demoEnabled !== undefined ? Boolean(h.demoEnabled) : h.mode !== 'live';
+    if (!studentId || !token) updateModeBadge(serverMode);
+    if ($('landingModeToggle')) $('landingModeToggle').hidden = !demoEnabled;
+    if ($('tabSandbox')) {
+      $('tabSandbox').textContent = serverMode === 'sandbox' ? 'Judge sandbox' : 'Create a card';
+    }
+    if ($('heroCreateBtn')) {
+      $('heroCreateBtn').textContent = serverMode === 'sandbox' ? 'Create a sandbox card' : 'Create a student card';
+    }
+    if ($('sandboxExplain')) {
+      $('sandboxExplain').textContent = serverMode === 'sandbox'
+        ? 'For judges: real Vibed test cards with fake money. Requires the judge invite code.'
+        : serverMode === 'live'
+          ? 'Create a live student virtual card. Requires an invite code.'
+          : 'Create your own custom demo card with a limit and initial load.';
+    }
+    setLandingPath(demoEnabled ? 'demo' : 'sandbox');
     loadPricing().catch(() => {});
   } catch { $('modeBadge').textContent = 'Offline'; }
 }
