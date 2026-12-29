@@ -165,13 +165,12 @@ body {
   letter-spacing: -0.02em;
   white-space: nowrap;
 }
-.brandMark {
-  width: 24px;
-  height: 24px;
+.brandLogo {
+  width: 28px;
+  height: 28px;
   border-radius: 7px;
   flex: 0 0 auto;
-  background: linear-gradient(135deg, var(--color-accent), var(--metal-emerald-2));
-  border: 1px solid var(--metal-edge);
+  display: block;
 }
 .headerRight {
   display: flex;
