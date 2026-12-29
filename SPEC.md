@@ -1,57 +1,33 @@
-# Spec: SponsorCard — sponsor loads, student spends, receipts seen
+# Spec: SponsorCard
 
-Hook: **Sponsor abroad loads dollars. Nigerian student spends them.
-Sponsor sees every receipt.**
+Hook: Sponsor abroad loads dollars. Nigerian student spends them. Sponsor sees every receipt.
 
-## 1. Problem & Target User
+## 1. Problem and target user
 
-- **User:** Nigerian student paying dollar-only online charges
-  (courses, exams, school tools); sponsor abroad (family) funding her.
-- **Pain:** Local cards are declined for dollar payments. Wire
-  transfers are slow, fee-heavy, uncapped, and the sponsor never
-  sees what the money bought.
-- **Sponsor Tech Required:** Vibed white-label Cards API — card
-  issuing, `POST /payments` USDC-on-Solana customer payments (the
-  Vibed-only edge: sponsor pays from wallet, card loads itself, no
-  bank/prepaid balance), top-up, freeze, reveal, codes, signed
-  webhooks. Remove Vibed, no card.
+- User: Nigerian student paying dollar-only online charges (courses, exams, school tools), funded by a sponsor abroad.
+- Pain: local cards decline on dollar checkouts. Wire transfers take days, cost fees, have no cap, and never show the sponsor what was bought.
+- Sponsor tech required: Vibed white-label Cards API for card issuing, `POST /payments` USDC-on-Solana customer payments (sponsor pays from a wallet and the card loads itself with no bank wire or prepaid balance), top-up, freeze, reveal, codes, and signed webhooks. Remove Vibed and the product stops working.
 
-## 2. Scope Boundaries
+## 2. Scope boundaries
 
-- **In Scope (Must Work):**
-  1. Sponsor creates student virtual card, sets limit, gets two
-     private links (demo: one-click seeded demo, populated screen).
-  2. Sponsor loads via USDC on Solana; status Waiting → Paid →
-     Loaded; over-limit load blocked before payment creation.
-  3. Student opens link: balance big, Show virtual card, one-tap
-     copy, payment codes. No crypto words, no wallet, no signup.
-  4. Student pays online; sponsor receipt feed shows load,
-     purchase, decline. Spend to limit → card pauses itself.
-- **Explicitly Out of Scope (DO NOT BUILD):**
-  - Real OAuth/signup/accounts (private token links + invite code)
-  - Token launch, trading terminal, social trading track
-  - Settings, billing, dark mode, database migration (Postgres is
-    the real-money step, after Jan 7)
-  - Apple/Google Pay or local-spending claims (unconfirmed)
+In scope:
+1. Sponsor creates a student virtual card, sets a limit, and gets two private links. In demo and sandbox deployments, voters can open a one-click mock demo with no invite code.
+2. Sponsor loads via USDC on Solana; status moves Waiting -> Paid -> Loaded; over-limit loads block before payment creation.
+3. Student opens her link: balance big, Show virtual card, one-tap copy, payment codes. No crypto words, no wallet, no signup.
+4. Student pays online; sponsor receipt feed shows load, purchase, and decline. Spending to the limit pauses the card automatically.
 
-## 3. Tech Stack & Constraints
+Out of scope:
+- Real OAuth/signup/accounts (private token links + invite code)
+- Token launch, trading terminal, social trading track
+- Settings, billing, light/dark switcher, database migration (Postgres comes after the hackathon)
+- Apple/Google Pay or local-spending promises in Nigeria (unconfirmed with Vibed)
 
-- **Frontend:** vanilla HTML/CSS/JS, no build step, no web
-  fonts/images (~30KB, slow-network friendly), mobile-first.
-- **Backend/DB:** Node ≥18, **zero dependencies**, `server.js` +
-  `lib/`; JSON store `data/db.json` (atomic writes, integrity
-  checked on load, single-instance only).
-- **External APIs:** Vibed Cards API only. Base
-  `https://vibed.cards/api/v1`, server-only Bearer key
-  (`vbd_test_` sandbox / `vbd_live_` live). Docs:
-  https://vibed.cards/developers/docs · reference
-  https://vibed.cards/llms.txt · OpenAPI https://vibed.cards/openapi.json
-  — never invent endpoints or field names.
-- **Rules:** business logic in `lib/` plain functions; explicit
-  state machines; idempotency on money mutations; no silent
-  `catch`; fail fast; modes explicit demo/sandbox/live, unknown
-  key format refuses startup; secrets env-only (`VIBED_API_KEY`,
-  `VIBED_WEBHOOK_SECRET`, `SPONSORCARD_ADMIN_TOKEN`).
+## 3. Tech stack and constraints
+
+- Frontend: vanilla HTML/CSS/JS, no build step, no web fonts or heavy images (~21 KB gzipped, slow-network friendly), mobile-first.
+- Backend/DB: Node >=18, zero dependencies, `server.js` + `lib/`; JSON store `data/db.json` (atomic writes with Windows-safe retry, integrity checked on load, single-instance only).
+- External APIs: Vibed Cards API only (`https://vibed.cards/api/v1`, server-only Bearer key `vbd_test_` sandbox / `vbd_live_` live). Docs: https://vibed.cards/developers/docs, reference https://vibed.cards/llms.txt, OpenAPI https://vibed.cards/openapi.json. Never invent endpoints or field names.
+- Rules: business logic in `lib/` plain functions; explicit state machines; idempotency on money mutations; no silent `catch`; fail fast; modes explicit demo/sandbox/live (sandbox supports dual-mode voter demo via isolated `mockClient`, live disables demo seed); unknown key format refuses startup; secrets env-only (`VIBED_API_KEY`, `VIBED_WEBHOOK_SECRET`, `SPONSORCARD_ADMIN_TOKEN`).
 
 ## 4. Data Schema & API Contracts
 
