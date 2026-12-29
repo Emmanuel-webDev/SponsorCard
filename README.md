@@ -7,7 +7,7 @@
 Sponsor abroad loads dollars. Nigerian student spends them. Sponsor sees every receipt.
 
 - Live product: https://sponsorcard.onrender.com
-- 2-minute demo: `TODO: add 2-minute demo video link once recorded`
+- Promo video: https://youtu.be/DjPbvF_AKMA
 - Two paths on the live link:
   - Try the demo (voters, no code): opens a pre-loaded mock card ($100 limit, $70 loaded, $55 balance, $30 room, 4 receipts). Labelled demo everywhere.
   - Judge sandbox (real Vibed test cards): hits the live Vibed sandbox API with fake money. The judge invite code and the reason it exists sit right on the landing tab.
