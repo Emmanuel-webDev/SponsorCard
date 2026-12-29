@@ -385,7 +385,16 @@ summary:focus-visible {
   margin: 0;
   font-size: var(--text-label);
   color: var(--color-ink-muted);
-  max-width: 44ch;
+  max-width: 46ch;
+}
+.judgeCodeBlock {
+  width: 100%;
+  max-width: 460px;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.judgeCodeBlock .addressRow {
+  margin: var(--space-2) 0 0;
 }
 .heroVisual {
   width: 100%;

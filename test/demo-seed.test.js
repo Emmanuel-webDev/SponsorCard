@@ -203,6 +203,76 @@ test('dual mode isolation: webhooks ignore demo students and demo students canno
   assert.equal(after.data.student.receipts.length, beforeReceipts);
 });
 
+test('sandbox landing renders judge invite code + why text, never in live, tight rate limit enforced', async (t) => {
+  const judgeCode = 'judge-sandbox-code-998877';
+  const sandbox = await startServer({
+    VIBED_API_KEY: 'vbd_test_dualmode_not_real',
+    VIBED_WEBHOOK_SECRET: 'dual-mode-webhook-secret',
+    SPONSORCARD_ADMIN_TOKEN: judgeCode,
+  });
+  t.after(() => sandbox.child.kill());
+
+  const html = await (await fetch(`${sandbox.base}/`)).text();
+  assert.ok(html.includes(`<code id="judgeInviteCode">${judgeCode}</code>`), 'sandbox landing must render judge code');
+  assert.ok(html.includes('copyJudgeCodeBtn'), 'sandbox landing must include copy button');
+  assert.ok(html.includes('Why a code?'), 'sandbox landing must explain why a code is used');
+  assert.ok(html.includes('No real money moves.'), 'sandbox landing must state no real money moves');
+
+  // Extract rendered code from HTML and verify create without code -> 401,
+  // create with extracted code passes auth gate (reaches validation -> 400 on bad limit).
+  const extracted = html.match(/<code id="judgeInviteCode">([^<]+)<\/code>/)[1];
+  assert.equal(extracted, judgeCode);
+  const noCode = await fetch(`${sandbox.base}/api/students`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'no-code-create-1' },
+    body: JSON.stringify({ sponsorName: 'A', studentName: 'B', limitUsd: 1 }),
+  });
+  assert.equal(noCode.status, 401);
+
+  const withCode = await fetch(`${sandbox.base}/api/students`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Idempotency-Key': 'with-code-create-1',
+      'x-sponsorcard-admin-token': extracted,
+    },
+    body: JSON.stringify({ sponsorName: 'A', studentName: 'B', limitUsd: 1 }), // invalid limit -> 400 proves auth passed
+  });
+  assert.equal(withCode.status, 400);
+
+  // Tightened sandbox create rate limit: 5 per IP/hr (1st used by noCode, 2nd by withCode -> 3 more allowed, 6th -> 429).
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(`${sandbox.base}/api/students`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-sponsorcard-admin-token': extracted },
+      body: JSON.stringify({ sponsorName: 'A', studentName: 'B', limitUsd: 1 }),
+    });
+    assert.equal(r.status, 400);
+  }
+  const sixth = await fetch(`${sandbox.base}/api/students`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-sponsorcard-admin-token': extracted },
+    body: JSON.stringify({ sponsorName: 'A', studentName: 'B', limitUsd: 1 }),
+  });
+  assert.equal(sixth.status, 429);
+
+  // Demo seed uses its own rate-limit bucket, so voters are unaffected by sandbox create cap.
+  const seed = await call(sandbox.base, 'POST', '/api/demo/seed', { body: {} });
+  assert.equal(seed.status, 201);
+
+  // Live mode MUST NEVER render SPONSORCARD_ADMIN_TOKEN in landing HTML.
+  const liveSecret = 'super-secret-live-admin-token-999';
+  const live = await startServer({
+    VIBED_API_KEY: 'vbd_live_1234567890',
+    VIBED_WEBHOOK_SECRET: 'live-webhook-secret',
+    SPONSORCARD_ADMIN_TOKEN: liveSecret,
+  });
+  t.after(() => live.child.kill());
+  const liveHtml = await (await fetch(`${live.base}/`)).text();
+  assert.ok(!liveHtml.includes(liveSecret), 'live mode must never leak admin token in HTML');
+  assert.ok(!liveHtml.includes('__SANDBOX_JUDGE_CODE__'), 'placeholder must be stripped in live mode');
+});
+
 test('demo restart: persisted demo students rehydrate mock cards without ID collision', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sponsorcard-restart-'));
   const dataFile = path.join(dir, 'db.json');

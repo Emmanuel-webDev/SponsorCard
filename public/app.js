@@ -493,6 +493,16 @@ function setLandingPath(which) {
 
 if ($('tabDemo')) $('tabDemo').addEventListener('click', () => setLandingPath('demo'));
 if ($('tabSandbox')) $('tabSandbox').addEventListener('click', () => setLandingPath('sandbox'));
+if ($('copyJudgeCodeBtn')) {
+  $('copyJudgeCodeBtn').addEventListener('click', async () => {
+    const code = $('judgeInviteCode') ? $('judgeInviteCode').textContent.trim() : '';
+    if (!code) return;
+    await copyText(code, $('copyJudgeCodeNote'));
+    const btn = $('copyJudgeCodeBtn');
+    btn.textContent = 'Copied';
+    setTimeout(() => { btn.textContent = 'Copy code'; }, 2000);
+  });
+}
 
 async function refreshBadge() {
   try {
@@ -504,12 +514,17 @@ async function refreshBadge() {
     if ($('tabSandbox')) {
       $('tabSandbox').textContent = serverMode === 'sandbox' ? 'Judge sandbox' : 'Create a card';
     }
+    const codeText = $('judgeInviteCode') ? $('judgeInviteCode').textContent.trim() : '';
+    if ($('judgeCodeBox')) {
+      $('judgeCodeBox').hidden = !(serverMode === 'sandbox' && codeText && codeText !== '__SANDBOX_JUDGE_CODE__');
+    }
     if ($('heroCreateBtn')) {
       $('heroCreateBtn').textContent = serverMode === 'sandbox' ? 'Create a sandbox card' : 'Create a student card';
+      $('heroCreateBtn').className = serverMode === 'live' ? 'btnPrimary' : 'btnSecondary';
     }
     if ($('sandboxExplain')) {
       $('sandboxExplain').textContent = serverMode === 'sandbox'
-        ? 'For judges: real Vibed test cards with fake money. Requires the judge invite code.'
+        ? 'For judges: real Vibed test cards with fake money. Requires the judge invite code below.'
         : serverMode === 'live'
           ? 'Create a live student virtual card. Requires an invite code.'
           : 'Create your own custom demo card with a limit and initial load.';

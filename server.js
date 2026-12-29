@@ -85,10 +85,15 @@ const num = (name, fallback) => {
   return Number.isFinite(v) && v > 0 ? v : fallback;
 };
 // Rate limits (per IP unless named global). Env-tunable for tests/hosting.
+// Sandbox card creation is tighter (5/IP/hr, 25/global/hr) because the
+// judge invite code is displayed on the sandbox landing tab; demo seed
+// uses its own buckets so voter demos never consume sandbox card budget.
 const limiters = {
   api: createRateLimiter({ limit: num('SPONSORCARD_RATE_API', 240), windowMs: 60000 }),
-  createIp: createRateLimiter({ limit: num('SPONSORCARD_RATE_CREATE_IP', MODE === 'demo' ? 10 : 30), windowMs: 3600000 }),
-  createGlobal: createRateLimiter({ limit: num('SPONSORCARD_RATE_CREATE_GLOBAL', MODE === 'demo' ? 60 : 200), windowMs: 3600000 }),
+  createIp: createRateLimiter({ limit: num('SPONSORCARD_RATE_CREATE_IP', MODE === 'sandbox' ? 5 : MODE === 'demo' ? 10 : 30), windowMs: 3600000 }),
+  createGlobal: createRateLimiter({ limit: num('SPONSORCARD_RATE_CREATE_GLOBAL', MODE === 'sandbox' ? 25 : MODE === 'demo' ? 60 : 200), windowMs: 3600000 }),
+  demoSeedIp: createRateLimiter({ limit: num('SPONSORCARD_RATE_DEMO_IP', 15), windowMs: 3600000 }),
+  demoSeedGlobal: createRateLimiter({ limit: num('SPONSORCARD_RATE_DEMO_GLOBAL', 100), windowMs: 3600000 }),
   authFail: createRateLimiter({ limit: num('SPONSORCARD_RATE_AUTH_FAIL', 30), windowMs: 600000 }),
   webhook: createRateLimiter({ limit: num('SPONSORCARD_RATE_WEBHOOK', 240), windowMs: 60000 }),
 };
@@ -511,7 +516,7 @@ const routes = {
   // live mode. Labelled demo in every response, receipt, and screen.
   'POST /api/demo/seed': async (req, res) => {
     if (!DEMO_ENABLED) return sendJson(res, 404, { error: 'That page does not exist. Check the link, then try again.' });
-    if (!limiters.createIp.check(clientIp(req)) || !limiters.createGlobal.check('global')) {
+    if (!limiters.demoSeedIp.check(clientIp(req)) || !limiters.demoSeedGlobal.check('global')) {
       return rateLimited(res);
     }
     await readJson(req); // body optional; still size-capped and parsed
@@ -1173,6 +1178,14 @@ function matchRoute(method, pathname) {
   return null;
 }
 
+function escapeHtml(s) {
+  return String(s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const server = http.createServer(async (req, res) => {
@@ -1203,6 +1216,14 @@ const server = http.createServer(async (req, res) => {
       if ((full === PUBLIC_DIR || full.startsWith(PUBLIC_DIR + path.sep))
           && MIME[ext] && !path.basename(full).startsWith('.')
           && fs.existsSync(full) && fs.statSync(full).isFile()) {
+        if (rel === 'index.html') {
+          // Server-render sandbox judge invite code ONLY in sandbox mode;
+          // never in live mode (real money) and never hardcoded in JS.
+          const judgeCode = MODE === 'sandbox' ? escapeHtml(ADMIN_TOKEN) : '';
+          const html = fs.readFileSync(full, 'utf8').replaceAll('__SANDBOX_JUDGE_CODE__', judgeCode);
+          res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[ext], 'Cache-Control': 'no-store' });
+          return res.end(html);
+        }
         res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': MIME[ext], 'Cache-Control': 'no-cache' });
         return res.end(fs.readFileSync(full));
       }

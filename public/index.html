@@ -38,8 +38,17 @@
             <button id="demoSeedBtn" class="btnPrimary" type="button">Try the demo</button>
           </div>
           <div id="panelSandbox" class="modePanel" role="tabpanel" aria-labelledby="tabSandbox" hidden>
-            <p id="sandboxExplain" class="modeExplain">For judges: real Vibed test cards with fake money. Requires the judge invite code.</p>
-            <a id="heroCreateBtn" class="btnPrimary" href="#create">Create a sandbox card</a>
+            <p id="sandboxExplain" class="modeExplain">For judges: real Vibed test cards with fake money. Requires the judge invite code below.</p>
+            <div id="judgeCodeBox" class="judgeCodeBlock" hidden>
+              <span class="stripLabel">Judge sandbox invite code</span>
+              <p class="addressRow">
+                <code id="judgeInviteCode">__SANDBOX_JUDGE_CODE__</code>
+                <button id="copyJudgeCodeBtn" class="btnSecondary btnSmall" type="button">Copy code</button>
+              </p>
+              <p id="copyJudgeCodeNote" class="helperSlot" aria-live="polite"></p>
+              <p class="fieldHelp">Why a code? This path creates real test cards on Vibed’s sandbox and spends from a shared fake balance. The code keeps bots and casual clicks from draining it, so the sandbox stays alive for judges. No real money moves.</p>
+            </div>
+            <a id="heroCreateBtn" class="btnSecondary" href="#create">Create a sandbox card</a>
           </div>
           <p id="demoSeedNote" class="helperSlot" aria-live="polite"></p>
           <p id="demoSeedError" class="errorSlot" role="alert"></p>
