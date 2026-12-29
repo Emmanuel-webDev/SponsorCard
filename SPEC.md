@@ -1,8 +1,7 @@
 # Spec: SponsorCard — sponsor loads, student spends, receipts seen
 
 Hook: **Sponsor abroad loads dollars. Nigerian student spends them.
-Sponsor sees every receipt.** Execution plan: `PLAN.md`.
-Rubric: `RUBRIC.md`. Demo: `DEMO.md`.
+Sponsor sees every receipt.**
 
 ## 1. Problem & Target User
 
@@ -217,8 +216,7 @@ raw body, `X-Vibed-Signature`; sandbox adds `x-vibed-test: 1`.
 
 ## 5. Files to Touch / Protect
 
-- **Create/Edit:** `public/` (3 judge screens), `README.md`,
-  `SUBMISSION.md`, `PLAN.md`, `DEMO.md`, proof tables.
+- **Create/Edit:** `public/` (3 judge screens), `README.md`, proof tables.
 - **Edit with tests:** `server.js`, `lib/domain.js`,
   `lib/payments.js`, `lib/plain.js` — run `npm test` after.
 - **Do Not Modify without asking:** `lib/security.js`,

@@ -3,7 +3,7 @@
 **Sponsor abroad loads dollars. Nigerian student spends them. Sponsor sees every receipt.**
 
 - **Live product:** _placeholder — Render URL goes here on deploy_
-- **2-minute demo:** _placeholder — video link goes here on record (script: [DEMO.md](DEMO.md))_
+- **2-minute demo:** _placeholder — video link goes here on record_
 - **Try it in 30 seconds:** open the live link, tap **Open the ready-made
   demo**. No signup. Populated sponsor screen, student link beside it.
 
@@ -46,12 +46,7 @@ any judge can run the full flow in 30 seconds with no signup and no key;
 the same code runs the real Vibed sandbox with a test key and live with a
 live key.
 
-Hackathon docs: [RUBRIC.md](RUBRIC.md) (tracks/criteria → evidence →
-gaps), [SPEC.md](SPEC.md) (1-page spec, schema, API contracts),
-[DEMO.md](DEMO.md) (2-minute demo script, freeze + backup plan),
-[SUBMISSION.md](SUBMISSION.md) (paste-ready note + judge framing),
-[PLAN.md](PLAN.md) (execution + distribution to Jan 7),
-[MENTOR.md](MENTOR.md) (sharp questions for Vibed support).
+Architecture & API contracts: [SPEC.md](SPEC.md) (1-page spec, schema, API contracts).
 
 ## Code Map — Where to Look
 
@@ -178,7 +173,7 @@ bullet is checkable in this repo or on the live link.
   reservation including open payment links, exactly-once counting
   across webhook + poll, derived loaded total, freeze at limit.
 - No token: mint is optional at submit and a token adds nothing to a
-  sponsor paying school fees in USDC. Stated in `SUBMISSION.md`.
+  sponsor paying school fees in USDC.
 
 ## The Vibed-only edge
 
@@ -461,7 +456,7 @@ are included; health check is `GET /api/health`; the server reads
 3. Open the Render URL, run the 30-second flow, check `/api/health`.
 4. Submit that URL on https://vibed.cards/hackathon (sign in with the
    email you applied with). Only the live link is required; repo link
-   and short note (see `SUBMISSION.md`) are optional. No token mint:
+   and short note are optional. No token mint:
    the mint is optional at submit and can be added later.
 5. Later, to switch the same deploy to the Vibed sandbox: set
    `VIBED_API_KEY` (test key), `VIBED_WEBHOOK_SECRET` and
