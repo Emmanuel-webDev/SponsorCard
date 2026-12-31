@@ -67,6 +67,16 @@ Before any Vibed load call runs, `server.js` takes a per-student async lock and 
 
 Sponsor and student each get a private token link, stored only as a SHA-256 hash. Student tokens get `403` on sponsor routes; sponsor tokens get `403` on card reveal, payment codes, and wallet-code routes.
 
+## Trust rails, not just a card
+
+A wire transfer gives the sponsor no cap and no visibility. SponsorCard is the control layer between the person paying and the person spending:
+
+- Scoped spend: the student gets a virtual card for online dollar payments and never sees a wallet or a crypto term. Sponsor and student screens are split by private token; student tokens get 403 on sponsor routes.
+- Spend cap: the sponsor sets the limit. Before any load call runs, the server reserves against that limit under a per-student lock, so parallel payment links cannot overshoot it. At the limit, the card freezes automatically.
+- Receipts: every load, purchase, and decline lands in the sponsor's feed through signed Vibed webhooks, verified by HMAC and counted exactly once even when Vibed retries.
+
+The same pattern the agent-spending tools are building for AI agents — scoped wallet, spend cap, audit trail — applied to a sponsor and a student, where the trust problem is already real.
+
 ## Judging rubric: evidence per criterion
 
 ### Real users and usage
